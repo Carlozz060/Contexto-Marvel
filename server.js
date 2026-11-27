@@ -13,7 +13,8 @@ function snap(r, pid) {
     code: r.code, phase: r.phase, host: 0, you: r.players.findIndex(p => p.id === pid),
     players: r.players.map(p => p.name), online: r.players.map(online),
     n: r.n, secret: r.phase === "lobby" ? null : r.secret, turn: r.turn,
-    guesses: r.guesses, hints: r.hints, winner: r.winner
+    guesses: r.guesses, hints: r.hints, winner: r.winner,
+    scores: r.players.map((_, i) => r.scores[i] || 0), round: r.round, matchOver: r.matchOver, target: 10, chat: r.chat
   };
 }
 function broadcast(r) {
@@ -33,7 +34,7 @@ function body(req) {
 async function api(req, res, name) {
   const b = await body(req);
   if (name === "create") {
-    const r = { code: newCode(), phase: "lobby", players: [], n: 0, secret: 0, turn: 0, guesses: [], hints: 0, winner: null, touched: Date.now() };
+    const r = { code: newCode(), phase: "lobby", players: [], n: 0, secret: 0, turn: 0, guesses: [], hints: 0, winner: null, scores: [0], round: 1, matchOver: false, chat: [], touched: Date.now() };
     const p = { id: crypto.randomBytes(12).toString("hex"), name: clean(b.name), clients: new Set() };
     r.players.push(p); rooms.set(r.code, r);
     return send(res, 200, { code: r.code, pid: p.id });
@@ -43,7 +44,7 @@ async function api(req, res, name) {
     if (!r) return fail(res, "Sala não encontrada. Confira o código.", 404);
     if (r.players.length >= 4) return fail(res, "Sala cheia (máximo de 4 jogadores).");
     const p = { id: crypto.randomBytes(12).toString("hex"), name: clean(b.name), clients: new Set() };
-    r.players.push(p); broadcast(r);
+    r.players.push(p); r.scores.push(0); broadcast(r);
     return send(res, 200, { code: r.code, pid: p.id });
   }
   const r = rooms.get(String(b.code || "")); if (!r) return fail(res, "Sala não encontrada.", 404);
@@ -52,7 +53,9 @@ async function api(req, res, name) {
     if (me !== 0) return fail(res, "Só o anfitrião pode iniciar.");
     if (r.players.length < 2) return fail(res, "Chame pelo menos mais 1 amigo.");
     const n = Math.floor(+b.n); if (!(n >= 10 && n <= 1000)) return fail(res, "Dados inválidos.");
-    Object.assign(r, { phase: "play", n, secret: crypto.randomInt(n), turn: 0, guesses: [], hints: 0, winner: null });
+    if (r.phase === "lobby" || r.matchOver) { r.scores = r.players.map(() => 0); r.round = 1; r.matchOver = false; }
+    else if (r.phase === "done") r.round++;
+    Object.assign(r, { phase: "play", n, secret: crypto.randomInt(n), turn: (r.round - 1) % r.players.length, guesses: [], hints: 0, winner: null });
   } else if (name === "guess") {
     const i = Math.floor(+b.idx);
     if (r.phase !== "play") return fail(res, "A partida não está em andamento.");
@@ -60,16 +63,22 @@ async function api(req, res, name) {
     if (!(i >= 0 && i < r.n)) return fail(res, "Personagem inválido.");
     if (r.guesses.some(g => g.i === i)) return fail(res, "Esse personagem já foi tentado.");
     r.guesses.push({ i, p: me });
-    if (i === r.secret) { r.phase = "done"; r.winner = me; } else r.turn = (r.turn + 1) % r.players.length;
+    if (i === r.secret) { r.phase = "done"; r.winner = me; r.scores[me] = (r.scores[me] || 0) + 1; if (r.scores[me] >= 10) r.matchOver = true; } else r.turn = (r.turn + 1) % r.players.length;
   } else if (name === "hint") {
     if (r.phase !== "play") return fail(res, "A partida não está em andamento.");
-    if (r.hints < 20) r.hints++;
+    if (r.hints >= 5) return fail(res, "Limite de 5 dicas por rodada atingido.");
+    r.hints++;
   } else if (name === "giveup") {
     if (me !== 0) return fail(res, "Só o anfitrião pode desistir.");
     if (r.phase === "play") { r.phase = "done"; r.winner = null; }
   } else if (name === "skip") {
     if (r.phase !== "play" || r.turn === me || online(r.players[r.turn])) return fail(res, "Não é possível pular agora.");
     r.turn = (r.turn + 1) % r.players.length;
+  } else if (name === "chat") {
+    const t = String(b.text || "").trim().slice(0, 200);
+    if (!t) return fail(res, "Mensagem vazia.");
+    const now = Date.now(); if (now - (r.players[me].lastChat || 0) < 400) return fail(res, "Devagar!");
+    r.players[me].lastChat = now; r.chat.push({ p: me, t }); if (r.chat.length > 50) r.chat.shift();
   } else return fail(res, "Ação desconhecida.", 404);
   broadcast(r); send(res, 200, { ok: true });
 }
