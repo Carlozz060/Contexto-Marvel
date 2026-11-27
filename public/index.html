@@ -22,8 +22,9 @@ input:focus{outline:none;border-color:var(--acc2)}
 button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:12px 16px;background:var(--acc);color:#fff;cursor:pointer}
 button:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
 button.ghost{background:transparent;color:var(--ink);border:2px solid var(--line);padding:8px 12px;font-size:.88rem}
-.tools{display:flex;gap:8px;margin:12px 0;align-items:center;flex-wrap:wrap}
-.tools .n{margin-left:auto;color:var(--mute);font-size:.9rem}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.tools button.ghost{padding:9px 4px;font-size:.85rem;line-height:1.15;text-align:center}
+.tools .n{grid-column:1/-1;text-align:right;color:var(--mute);font-size:.9rem}
 .msg{min-height:1.4em;font-size:.92rem;color:var(--lo);margin:8px 0}
 .g{position:relative;background:var(--card);border-radius:10px;margin:7px 0;overflow:hidden;border:1px solid var(--line)}
 .g .bar{position:absolute;inset:0 auto 0 0;opacity:.28}
@@ -35,8 +36,14 @@ button.ghost{background:transparent;color:var(--ink);border:2px solid var(--line
 .hb>b{display:block;margin-bottom:4px}
 .hb div{padding:2px 0}
 .sb{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:.95rem}.sb:empty{display:none}
-.chat{display:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0}body.on .chat{display:block}
-.cmsgs{max-height:150px;overflow-y:auto;margin:6px 0;font-size:.92rem}.cmsgs div{padding:2px 0;word-break:break-word}
+#chatfab{display:none;position:fixed;right:14px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;padding:0;align-items:center;justify-content:center;font-size:1.5rem;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:20}
+body.on #chatfab{display:flex}
+#cbadge{display:none;position:absolute;top:-2px;right:-2px;min-width:20px;height:20px;border-radius:10px;background:var(--acc2);color:#12182b;font-size:.75rem;font-weight:700;align-items:center;justify-content:center;padding:0 5px}
+#chatpanel{position:fixed;top:0;right:0;bottom:0;width:min(340px,92vw);background:var(--card);border-left:1px solid var(--line);box-shadow:-6px 0 24px rgba(0,0,0,.25);z-index:30;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(105%);transition:transform .2s;visibility:hidden}
+body.chat-open #chatpanel{transform:none;visibility:visible}
+.chead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.chead button{padding:6px 10px}
+.cmsgs{flex:1;overflow-y:auto;margin:6px 0 10px;font-size:.95rem}.cmsgs div{padding:3px 0;word-break:break-word}
 .big{width:100%;padding:16px;font-size:1.05rem;margin:6px 0}
 .mp{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
 .mp .sub{margin:4px 0 10px}
@@ -72,7 +79,6 @@ button.ghost{background:transparent;color:var(--ink);border:2px solid var(--line
 <button class="big" id="lstart">Iniciar partida</button>
 <div class="msg" id="lmsg" style="color:var(--mute)"></div>
 <button class="ghost" id="lleave">Sair da sala</button></div>
-<div class="chat"><b>Chat</b><div class="cmsgs"></div><div class="row"><input class="cin" maxlength="200" placeholder="Mensagem" autocomplete="off" enterkeyhint="send"><button class="csend">Enviar</button></div></div>
 </div>
 <div id="game" hidden>
 <div id="score" class="sb"></div>
@@ -92,10 +98,11 @@ button.ghost{background:transparent;color:var(--ink);border:2px solid var(--line
 <span class="n" id="cnt">0 tentativas</span>
 </div>
 <div id="hints"></div>
-<div class="chat"><b>Chat</b><div class="cmsgs"></div><div class="row"><input class="cin" maxlength="200" placeholder="Mensagem" autocomplete="off" enterkeyhint="send"><button class="csend">Enviar</button></div></div>
 <div id="list"></div>
 </div>
 </main>
+<button id="chatfab" aria-label="Abrir chat">💬<span id="cbadge"></span></button>
+<aside id="chatpanel" class="chat" aria-label="Chat"><div class="chead"><b>Chat</b><button id="cclose" class="ghost" aria-label="Fechar chat">✕</button></div><div class="cmsgs"></div><div class="row"><input class="cin" maxlength="200" placeholder="Mensagem" autocomplete="off" enterkeyhint="send"><button class="csend">Enviar</button></div></aside>
 <script>
 const RAW=`Homem-Aranha|peter parker,spider-man,aranha|r:aranha r:stark t:av k:h homem jovem o:tec a:teia a:agi a:for l:nyc
 Homem de Ferro|tony stark,iron man|r:stark t:av k:h homem velho o:tec a:arm a:voo a:tec a:ener l:nyc
@@ -233,7 +240,7 @@ let t="Placar: "+players.map((n,i)=>`${n} ${sc[i]||0}`).join(" · ");
 if(over){const w=sc.findIndex(x=>x>=TARGET);t+=`<br><b>🏆 ${players[w]} venceu a partida com ${TARGET} acertos!</b>`}
 else t+=`<br>${guesses.length} ${guesses.length===1?"tentativa":"tentativas"} nesta rodada.`;return t}
 function renderScore(){const S=document.getElementById("score");if(players.length<2){S.innerHTML="";return}
-S.innerHTML=`<b>Rodada ${round}</b> · vence quem fizer ${TARGET} acertos<br>`+players.map((n,i)=>`<span style="color:${PC[i]}">●</span> ${n}: <b>${sc[i]||0}</b>`).join(" &nbsp; ")}
+S.innerHTML=`<b>Rodada ${round}</b><br>`+players.map((n,i)=>`<span style="color:${PC[i]}">●</span> ${n}: <b>${sc[i]||0}</b>`).join(" &nbsp; ")}
 function renderNewBtn(){document.getElementById("new").textContent=players.length<2?"Novo jogo":done?(over?"Nova partida":"Próxima rodada"):"Trocar personagem"}
 function newRound(){if(players.length>1){if(over){sc=players.map(()=>0);round=1;over=false}else if(done)round++}start()}
 function showNames(){document.getElementById("names").innerHTML=Array.from({length:np},(_,i)=>`<input class="pn" maxlength="14" placeholder="Jogador ${i+1}" aria-label="Nome do jogador ${i+1}" style="border-color:${PC[i]}">`).join("");document.querySelectorAll(".seg button").forEach(b=>b.classList.toggle("on",+b.dataset.n===np))}
@@ -273,7 +280,7 @@ start();
 function show(w){["menu","lobby","game"].forEach(x=>document.getElementById(x).hidden=x!==w)}
 async function api(p,b){try{const r=await fetch("/api/"+p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...b,code:online&&online.code,pid:online&&online.pid})});return await r.json()}catch(e){return{error:"Sem conexão com o servidor."}}}
 async function act(p,b){const j=await api(p,b);if(j.error)msg(j.error)}
-function leave(){if(online&&online.es)online.es.close();online=null;document.body.classList.remove("on");try{sessionStorage.removeItem("cm")}catch(e){}}
+function leave(){if(online&&online.es)online.es.close();online=null;document.body.classList.remove("on","chat-open");unread=0;setBadge();try{sessionStorage.removeItem("cm")}catch(e){}}
 function connect(code,pid){online={code,pid,es:null,state:null,you:-1};try{sessionStorage.setItem("cm",JSON.stringify({code,pid}))}catch(e){}
 const es=new EventSource(`/api/events?code=${code}&pid=${pid}`);online.es=es;
 es.onmessage=e=>applyState(JSON.parse(e.data));
@@ -293,9 +300,15 @@ hints=hintList(secret).slice(0,st.hints);
 document.getElementById("win").innerHTML=!done?"":st.winner!=null?`<div class="win"><b>${players[st.winner]} acertou! Era ${secret.name}.</b><br>${scoreText()}</div>`:`<div class="win" style="border-color:var(--lo)"><b>Era ${secret.name}.</b><br>O anfitrião desistiu da rodada.<br>${scoreText()}</div>`;
 document.getElementById("skip").hidden=done||st.online[st.turn]!==false||st.turn===st.you;
 msg("");render();renderHints();renderTurn()}
-function renderChat(st){const sig=st.chat.length+"|"+(st.chat.length?st.chat[st.chat.length-1].t:"");if(online.sig===sig)return;online.sig=sig;
+function renderChat(st){const sig=st.chat.length+"|"+(st.chat.length?st.chat[st.chat.length-1].t:"");if(online.sig===sig)return;online.sig=sig;const lm=st.chat[st.chat.length-1];if(lm&&lm.p!==st.you&&!document.body.classList.contains("chat-open")){unread++;setBadge()}
 document.querySelectorAll(".cmsgs").forEach(B=>{B.textContent="";st.chat.forEach(m=>{const d=document.createElement("div"),s=document.createElement("b");s.style.color=PC[m.p]||"inherit";s.textContent=(st.players[m.p]||"?")+": ";d.append(s,document.createTextNode(m.t));B.appendChild(d)});B.scrollTop=B.scrollHeight})}
 async function sendChat(inp){const t=inp.value.trim();if(!t)return;inp.value="";await api("chat",{text:t})}
+let unread=0;
+function setBadge(){const b=document.getElementById("cbadge");b.textContent=unread>9?"9+":unread;b.style.display=unread?"flex":"none"}
+function toggleChat(open){const on=open===undefined?!document.body.classList.contains("chat-open"):open;document.body.classList.toggle("chat-open",on);if(on){unread=0;setBadge();const B=document.querySelector("#chatpanel .cmsgs");B.scrollTop=B.scrollHeight;if(matchMedia("(hover:hover)").matches)document.querySelector("#chatpanel .cin").focus()}}
+document.getElementById("chatfab").onclick=()=>toggleChat();
+document.getElementById("cclose").onclick=()=>toggleChat(false);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")toggleChat(false)});
 document.querySelectorAll(".chat").forEach(c=>{const i=c.querySelector(".cin");c.querySelector(".csend").onclick=()=>sendChat(i);i.addEventListener("keydown",e=>{if(e.key==="Enter")sendChat(i)})});
 document.getElementById("ocreate").onclick=()=>onlineStart("create");
 document.getElementById("ojoin").onclick=()=>onlineStart("join");
