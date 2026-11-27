@@ -34,6 +34,9 @@ button.ghost{background:transparent;color:var(--ink);border:2px solid var(--line
 .hb{background:var(--card);border:2px dashed var(--acc2);border-radius:10px;padding:10px 14px;margin:10px 0;font-size:.95rem}
 .hb>b{display:block;margin-bottom:4px}
 .hb div{padding:2px 0}
+.sb{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:.95rem}.sb:empty{display:none}
+.chat{display:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0}body.on .chat{display:block}
+.cmsgs{max-height:150px;overflow-y:auto;margin:6px 0;font-size:.92rem}.cmsgs div{padding:2px 0;word-break:break-word}
 .big{width:100%;padding:16px;font-size:1.05rem;margin:6px 0}
 .mp{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
 .mp .sub{margin:4px 0 10px}
@@ -57,19 +60,22 @@ button.ghost{background:transparent;color:var(--ink);border:2px solid var(--line
 <div class="row"><input id="ocode" maxlength="4" placeholder="Código da sala" autocomplete="off" autocapitalize="characters"><button id="ojoin">Entrar</button></div>
 <div class="msg" id="omsg"></div></div>
 <div class="mp"><b>2 a 4 jogadores no mesmo aparelho</b>
-<p class="sub">Todos no mesmo aparelho, jogando em turnos. As tentativas aparecem para todos e vence quem acertar primeiro.</p>
+<p class="sub">Todos no mesmo aparelho, jogando em turnos. As tentativas aparecem para todos e vence quem fizer 10 acertos primeiro.</p>
 <div class="seg"><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div>
 <div id="names"></div>
 <button class="big" id="mpstart">Começar partida</button></div>
 </div>
 <div id="lobby" hidden><div class="mp"><b>Sala <span id="lcode" style="font-size:1.6rem;letter-spacing:.15em"></span></b>
-<p class="sub">Mande o código ou o link para seus amigos (até 4 jogadores).</p>
+<p class="sub">Mande o código ou o link para seus amigos (até 4 jogadores). Vence quem fizer 10 acertos primeiro.</p>
 <button class="ghost" id="lcopy">Copiar link</button>
 <div id="lplayers" style="margin:10px 0"></div>
 <button class="big" id="lstart">Iniciar partida</button>
 <div class="msg" id="lmsg" style="color:var(--mute)"></div>
-<button class="ghost" id="lleave">Sair da sala</button></div></div>
+<button class="ghost" id="lleave">Sair da sala</button></div>
+<div class="chat"><b>Chat</b><div class="cmsgs"></div><div class="row"><input class="cin" maxlength="200" placeholder="Mensagem" autocomplete="off" enterkeyhint="send"><button class="csend">Enviar</button></div></div>
+</div>
 <div id="game" hidden>
+<div id="score" class="sb"></div>
 <div id="turn"></div>
 <div class="row">
 <input id="q" placeholder="Digite um personagem" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="off" enterkeyhint="go" aria-label="Personagem">
@@ -86,6 +92,7 @@ button.ghost{background:transparent;color:var(--ink);border:2px solid var(--line
 <span class="n" id="cnt">0 tentativas</span>
 </div>
 <div id="hints"></div>
+<div class="chat"><b>Chat</b><div class="cmsgs"></div><div class="row"><input class="cin" maxlength="200" placeholder="Mensagem" autocomplete="off" enterkeyhint="send"><button class="csend">Enviar</button></div></div>
 <div id="list"></div>
 </div>
 </main>
@@ -212,17 +219,25 @@ const l=LL[g("l")[0]];if(l)h.push(["Local",l]);
 if(k.includes("jovem")||k.includes("velho"))h.push(["Idade",k.includes("jovem")?"Jovem":"Mais velho"]);
 h.push(["Número de letras",String(c.name.replace(/[^A-Za-zÀ-ÿ]/g,"").length)]);
 h.push(["Primeira letra",c.name[0]]);return h}
-function giveHint(){if(done)return;const L=hintList(secret);if(online){if(hints.length>=L.length)msg("Você já usou todas as dicas.");else act("hint");return}if(hints.length>=L.length){msg("Você já usou todas as dicas.");return}hints.push(L[hints.length]);msg("");renderHints()}
-function renderHints(){const H=document.getElementById("hints");if(!hints.length){H.innerHTML="";return}
-H.innerHTML=`<div class="hb"><b>Dicas usadas (${hints.length})</b>`+hints.map(x=>`<div>${x[0]}: <b>${x[1]}</b></div>`).join("")+"</div>"}
+function giveHint(){if(done)return;const L=hintList(secret);if(hints.length>=Math.min(MAXH,L.length)){msg("Limite de "+MAXH+" dicas por rodada atingido.");return}if(online){act("hint");return}hints.push(L[hints.length]);msg("");renderHints()}
+function renderHints(){const H=document.getElementById("hints");document.getElementById("hintbtn").textContent="Dica ("+(MAXH-hints.length)+")";if(!hints.length){H.innerHTML="";return}
+H.innerHTML=`<div class="hb"><b>Dicas usadas (${hints.length}/${MAXH})</b>`+hints.map(x=>`<div>${x[0]}: <b>${x[1]}</b></div>`).join("")+"</div>"}
 function sim(a,b){let i=0,u=0;const ks=new Set([...Object.keys(a.tags),...Object.keys(b.tags)]);
 ks.forEach(k=>{const x=a.tags[k]||0,y=b.tags[k]||0;i+=Math.min(x,y);u+=Math.max(x,y)});return i/u}
-let secret,scores,guesses,done,hints=[],by={},turn=0,players=["Você"],np=2,online=null;
+let secret,scores,guesses,done,hints=[],by={},turn=0,players=["Você"],np=2,online=null,sc=[],round=1,over=false;
+const MAXH=5,TARGET=10;
 const PC=["#e23636","#2f7df6","#1f9d55","#e0a100"];
-function renderTurn(){const T=document.getElementById("turn");T.innerHTML=players.length>1&&!done?`Vez de <b style="color:${PC[turn]}">${players[turn]}</b>${online&&turn===online.you?" (você)":""}`:""}
-function scoreText(){if(players.length<2)return `Em ${guesses.length} ${guesses.length===1?"tentativa":"tentativas"}.`;return players.map((n,p)=>`${n}: ${guesses.filter(g=>by[g]===p).length}`).join(" · ")+" tentativas"}
+function renderTurn(){renderScore();renderNewBtn();const T=document.getElementById("turn");T.innerHTML=players.length>1&&!done?`Vez de <b style="color:${PC[turn]}">${players[turn]}</b>${online&&turn===online.you?" (você)":""}`:""}
+function scoreText(){if(players.length<2)return `Em ${guesses.length} ${guesses.length===1?"tentativa":"tentativas"}.`;
+let t="Placar: "+players.map((n,i)=>`${n} ${sc[i]||0}`).join(" · ");
+if(over){const w=sc.findIndex(x=>x>=TARGET);t+=`<br><b>🏆 ${players[w]} venceu a partida com ${TARGET} acertos!</b>`}
+else t+=`<br>${guesses.length} ${guesses.length===1?"tentativa":"tentativas"} nesta rodada.`;return t}
+function renderScore(){const S=document.getElementById("score");if(players.length<2){S.innerHTML="";return}
+S.innerHTML=`<b>Rodada ${round}</b> · vence quem fizer ${TARGET} acertos<br>`+players.map((n,i)=>`<span style="color:${PC[i]}">●</span> ${n}: <b>${sc[i]||0}</b>`).join(" &nbsp; ")}
+function renderNewBtn(){document.getElementById("new").textContent=players.length<2?"Novo jogo":done?(over?"Nova partida":"Próxima rodada"):"Trocar personagem"}
+function newRound(){if(players.length>1){if(over){sc=players.map(()=>0);round=1;over=false}else if(done)round++}start()}
 function showNames(){document.getElementById("names").innerHTML=Array.from({length:np},(_,i)=>`<input class="pn" maxlength="14" placeholder="Jogador ${i+1}" aria-label="Nome do jogador ${i+1}" style="border-color:${PC[i]}">`).join("");document.querySelectorAll(".seg button").forEach(b=>b.classList.toggle("on",+b.dataset.n===np))}
-function enter(pl){players=pl;document.getElementById("menu").hidden=true;document.getElementById("game").hidden=false;start()}
+function enter(pl){players=pl.map(n=>n.replace(/[<>&"'`]/g,"")||"Jogador");sc=players.map(()=>0);round=1;over=false;document.getElementById("menu").hidden=true;document.getElementById("game").hidden=false;start()}
 function setSecret(s0){secret=s0;
 const S=C.map(c=>c===secret?-1:sim(secret,c));const mx=Math.max(...S);
 scores={};C.forEach((c,i)=>{if(c===secret){scores[i]=100;return}
@@ -238,7 +253,7 @@ if(i<0){msg("Personagem não encontrado. Confira a grafia e tente de novo.");ret
 if(guesses.includes(i)){msg("Você já tentou "+C[i].name+".");return}
 if(online){if(online.state.turn!==online.you){msg("Aguarde a sua vez.");return}q.value="";act("guess",{idx:i});return}
 guesses.push(i);by[i]=turn;msg("");q.value="";
-if(i===C.indexOf(secret)){done=true;document.getElementById("win").innerHTML=`<div class="win"><b>${players.length>1?players[turn]+" acertou":"Acertou"}! Era ${secret.name}.</b><br>${scoreText()}</div>`}
+if(i===C.indexOf(secret)){done=true;if(players.length>1){sc[turn]=(sc[turn]||0)+1;if(sc[turn]>=TARGET)over=true}document.getElementById("win").innerHTML=`<div class="win"><b>${players.length>1?players[turn]+" acertou":"Acertou"}! Era ${secret.name}.</b><br>${scoreText()}</div>`}
 if(!done&&players.length>1)turn=(turn+1)%players.length;renderTurn();render()}
 function render(){const L=document.getElementById("list");const last=guesses[guesses.length-1];
 const s=[...guesses].sort((a,b)=>scores[b]-scores[a]);
@@ -248,7 +263,7 @@ document.getElementById("cnt").textContent=guesses.length+(guesses.length===1?" 
 function giveUp(){if(online){if(online.you===0)act("giveup");else msg("Só o anfitrião pode desistir.");return}if(done)return;done=true;document.getElementById("win").innerHTML=`<div class="win" style="border-color:var(--lo)"><b>Era ${secret.name}.</b><br>Tente outro personagem!</div>`}
 document.getElementById("go").onclick=guess;
 document.getElementById("q").addEventListener("keydown",e=>{if(e.key==="Enter")guess()});
-document.getElementById("new").onclick=()=>online?(online.you===0?act("start",{n:N}):msg("Só o anfitrião inicia uma nova partida.")):start();document.getElementById("hintbtn").onclick=giveHint;
+document.getElementById("new").onclick=()=>online?(online.you===0?act("start",{n:N}):msg("Só o anfitrião inicia a próxima rodada.")):newRound();document.getElementById("hintbtn").onclick=giveHint;
 document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{np=+b.dataset.n;showNames()});
 document.getElementById("solo").onclick=()=>enter(["Você"]);
 document.getElementById("mpstart").onclick=()=>enter([...document.querySelectorAll(".pn")].map((e,i)=>e.value.trim()||"Jogador "+(i+1)));
@@ -258,7 +273,7 @@ start();
 function show(w){["menu","lobby","game"].forEach(x=>document.getElementById(x).hidden=x!==w)}
 async function api(p,b){try{const r=await fetch("/api/"+p,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...b,code:online&&online.code,pid:online&&online.pid})});return await r.json()}catch(e){return{error:"Sem conexão com o servidor."}}}
 async function act(p,b){const j=await api(p,b);if(j.error)msg(j.error)}
-function leave(){if(online&&online.es)online.es.close();online=null;try{sessionStorage.removeItem("cm")}catch(e){}}
+function leave(){if(online&&online.es)online.es.close();online=null;document.body.classList.remove("on");try{sessionStorage.removeItem("cm")}catch(e){}}
 function connect(code,pid){online={code,pid,es:null,state:null,you:-1};try{sessionStorage.setItem("cm",JSON.stringify({code,pid}))}catch(e){}
 const es=new EventSource(`/api/events?code=${code}&pid=${pid}`);online.es=es;
 es.onmessage=e=>applyState(JSON.parse(e.data));
@@ -270,14 +285,18 @@ function renderLobby(st){document.getElementById("lcode").textContent=st.code;
 document.getElementById("lplayers").innerHTML=st.players.map((n,i)=>`<div style="padding:4px 0"><span style="color:${PC[i]}">●</span> ${n}${i===0?" (anfitrião)":""}${i===st.you?" (você)":""}${st.online[i]?"":" — ausente"}</div>`).join("");
 const host=st.you===0;document.getElementById("lstart").hidden=!host;
 document.getElementById("lmsg").textContent=host?(st.players.length<2?"Aguardando mais jogadores…":""):"Aguardando o anfitrião iniciar…"}
-function applyState(st){online.state=st;online.you=st.you;players=st.players;
+function applyState(st){online.state=st;document.body.classList.add("on");renderChat(st);online.you=st.you;players=st.players;
 if(st.phase==="lobby"){show("lobby");renderLobby(st);return}
 show("game");if(C[st.secret]!==secret)setSecret(C[st.secret]);
-guesses=st.guesses.map(g=>g.i);by={};st.guesses.forEach(g=>by[g.i]=g.p);turn=st.turn;done=st.phase==="done";
+sc=st.scores;round=st.round;over=st.matchOver;guesses=st.guesses.map(g=>g.i);by={};st.guesses.forEach(g=>by[g.i]=g.p);turn=st.turn;done=st.phase==="done";
 hints=hintList(secret).slice(0,st.hints);
-document.getElementById("win").innerHTML=!done?"":st.winner!=null?`<div class="win"><b>${players[st.winner]} acertou! Era ${secret.name}.</b><br>${scoreText()}</div>`:`<div class="win" style="border-color:var(--lo)"><b>Era ${secret.name}.</b><br>O anfitrião desistiu.</div>`;
+document.getElementById("win").innerHTML=!done?"":st.winner!=null?`<div class="win"><b>${players[st.winner]} acertou! Era ${secret.name}.</b><br>${scoreText()}</div>`:`<div class="win" style="border-color:var(--lo)"><b>Era ${secret.name}.</b><br>O anfitrião desistiu da rodada.<br>${scoreText()}</div>`;
 document.getElementById("skip").hidden=done||st.online[st.turn]!==false||st.turn===st.you;
 msg("");render();renderHints();renderTurn()}
+function renderChat(st){const sig=st.chat.length+"|"+(st.chat.length?st.chat[st.chat.length-1].t:"");if(online.sig===sig)return;online.sig=sig;
+document.querySelectorAll(".cmsgs").forEach(B=>{B.textContent="";st.chat.forEach(m=>{const d=document.createElement("div"),s=document.createElement("b");s.style.color=PC[m.p]||"inherit";s.textContent=(st.players[m.p]||"?")+": ";d.append(s,document.createTextNode(m.t));B.appendChild(d)});B.scrollTop=B.scrollHeight})}
+async function sendChat(inp){const t=inp.value.trim();if(!t)return;inp.value="";await api("chat",{text:t})}
+document.querySelectorAll(".chat").forEach(c=>{const i=c.querySelector(".cin");c.querySelector(".csend").onclick=()=>sendChat(i);i.addEventListener("keydown",e=>{if(e.key==="Enter")sendChat(i)})});
 document.getElementById("ocreate").onclick=()=>onlineStart("create");
 document.getElementById("ojoin").onclick=()=>onlineStart("join");
 document.getElementById("lstart").onclick=async()=>{const j=await api("start",{n:N});if(j.error)document.getElementById("lmsg").textContent=j.error};
